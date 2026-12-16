@@ -22,8 +22,8 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          apt-get update
-          apt-get install -y zip
+          sudo apt-get update
+          sudo apt-get install -y zip
 
       - name: Build
         env:
@@ -48,8 +48,8 @@ jobs:
 
       - name: Generate Metadata
         run: |
-          apt-get update
-          apt-get install -y libarchive-zip-perl p7zip-full jq curl
+          sudo apt-get update
+          sudo apt-get install -y libarchive-zip-perl p7zip-full jq curl
           jq --null-input \
             --arg name     "Manager" \
             --arg desc     "Allows the user to add, remove or update components post-installation." \
