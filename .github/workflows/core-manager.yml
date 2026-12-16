@@ -1,0 +1,85 @@
+name: Nexus (Development)
+
+on:
+  push:
+    branches:
+      - master
+      - develop
+      - 'release/**'
+      - 'hotfix/**'
+
+jobs:
+  build:
+    name: Build and Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Install Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install Dependencies
+        run: |
+          apt-get update
+          apt-get install -y zip
+
+      - name: Build
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w" -o dist/fpm.exe ./cmd/fpm
+          go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/FlashpointManager.exe ./cmd/manager
+
+      - name: Pack
+        run: |
+          cd dist
+          zip -X core-manager.zip FlashpointManager.exe fpm.exe
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-manager
+          path: dist/core-manager.zip
+
+      - name: Generate Metadata
+        run: |
+          apt-get update
+          apt-get install -y libarchive-zip-perl p7zip-full jq curl
+          jq --null-input \
+            --arg name     "Manager" \
+            --arg desc     "Allows the user to add, remove or update components post-installation." \
+            --arg date     "$(date +%s)" \
+            --arg download "$(du -b dist/core-manager.zip | awk '{print $1}')" \
+            --arg install  "$(7z l dist/core-manager.zip | tail -n 1 | awk '{print $3}')" \
+            --arg path     "Manager" \
+            --arg hash     "$(crc32 dist/core-manager.zip)" \
+            '{
+              "title": $name,
+              "description": $desc,
+              "date-modified": $date,
+              "download-size": $download,
+              "install-size": $install,
+              "path": $path,
+              "crc32": $hash
+            }' > core-manager.json
+          ls -la
+          cat core-manager.json
+
+      - name: Upload to Component Service
+        env:
+          COMPONENT_SERVICE_URL: ${{ vars.COMPONENT_SERVICE_URL }}
+          API_KEY: ${{ secrets.COMPONENT_SERVICE_API_KEY }}
+        run: |
+          curl --fail-with-body --show-error \
+            -H "X-API-Key: $API_KEY" \
+            -F "archive=@dist/core-manager.zip;type=application/zip" \
+            -F "metadata=@core-manager.json;type=application/json" \
+            "$COMPONENT_SERVICE_URL/core-manager"
