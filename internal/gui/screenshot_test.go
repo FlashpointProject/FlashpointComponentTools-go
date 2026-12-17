@@ -508,7 +508,7 @@ func TestPlainErrors(t *testing.T) {
 	if got := plain(fmt.Errorf("check Data/a.css: %w (no changes were made)", syscall.Errno(32)), ""); got == offline || !strings.HasPrefix(got, "Check Data/a.css: ") {
 		t.Errorf("plain(Errno) = %q", got)
 	}
-	if s, _ := summary(&plan.Plan{Remove: []*state.Record{{ID: "a"}}, DiskDelta: -5}, true); s != "Remove 1 obsolete" {
+	if s, _ := summary(&plan.Plan{Remove: []*state.Record{{ID: "a"}}, DiskDelta: -5}, true); s != "Will remove 1 obsolete component" {
 		t.Errorf("summary %q", s)
 	}
 }
