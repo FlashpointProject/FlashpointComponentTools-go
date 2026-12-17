@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -154,6 +153,21 @@ func (m *model) on(n *node) bool {
 		}
 	}
 	return n.Want
+}
+
+func (m *model) installedSizeAfter(n *node) int64 {
+	var total int64
+	for _, l := range n.leaves(nil) {
+		if !m.on(l) {
+			continue
+		}
+		if l.Rec != nil {
+			total += l.Rec.InstallSize
+		} else if l.Comp != nil {
+			total += l.Comp.InstallSize
+		}
+	}
+	return total
 }
 
 // matches reports whether n matches the search query q (lower case,
@@ -376,26 +390,29 @@ func summary(p *plan.Plan, obsolete bool) (string, string) {
 	}
 	var parts []string
 	if n := len(p.Install); n > 0 {
-		s := fmt.Sprintf("install %d", n)
+		s := "install " + plural(n, "component")
 		if d := len(p.AddedDeps); d > 0 {
-			s += " (incl. " + plural(d, "dependency") + ")"
+			s += " (including " + plural(d, "dependency") + ")"
 		}
 		parts = append(parts, s)
 	}
 	if n := len(p.Update); n > 0 {
-		parts = append(parts, fmt.Sprintf("update %d", n))
+		parts = append(parts, "update "+plural(n, "component"))
 	}
 	if n := len(p.Remove); n > 0 {
-		s := fmt.Sprintf("remove %d", n)
+		word := "component"
 		if obsolete {
-			s += " obsolete"
-		} else if d := len(p.AddedDependents); d > 0 {
-			s += " (incl. " + plural(d, "dependent") + ")"
+			word = "obsolete component"
+		}
+		s := "remove " + plural(n, word)
+		if !obsolete {
+			if d := len(p.AddedDependents); d > 0 {
+				s += " (including " + plural(d, "dependent") + ")"
+			}
 		}
 		parts = append(parts, s)
 	}
-	txt := strings.Join(parts, ", ")
-	return strings.ToUpper(txt[:1]) + txt[1:], sizes(p)
+	return "Will " + strings.Join(parts, " and "), sizes(p)
 }
 
 // sizes is a plan's download and disk change, leaving out what is zero.

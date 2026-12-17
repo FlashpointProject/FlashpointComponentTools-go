@@ -439,9 +439,7 @@ func (u *ui) rowLabel(gtx C, n *node, p *plan.Plan) D {
 	for _, b := range rowBadges(n, p, u.inst != nil) {
 		badges = append(badges, gap(6), layout.Rigid(badge(th, b.text, b.col)))
 	}
-	// Rigid children are laid out in order: the name comes first but
-	// leaves room for the size and a short badge ("Installed"); the
-	// badges leave room for the size.
+	// Reserve space for the size at the right; badges use the space before it.
 	keep := unit.Dp(84)
 	if len(badges) > 0 {
 		keep += 70
@@ -484,9 +482,9 @@ func rowBadges(n *node, p *plan.Plan, installer bool) []badgeSpec {
 	} else if !n.Want && n.Rec != nil {
 		out = append(out, badgeSpec{"Will be removed", colAccent})
 	}
-	b, ok := map[plan.Status]badgeSpec{plan.UpToDate: {"Installed", colGreen}, plan.Outdated: {"Update available", colAmber},
+	b, ok := map[plan.Status]badgeSpec{plan.Outdated: {"Update available", colAmber},
 		plan.Missing: {"Missing", colAmber}, plan.Deprecated: {"Obsolete", colAccent}}[n.Status]
-	if ok && !installer && !(n.Status == plan.UpToDate && len(out) > 0) { // "Will be removed" etc. imply "Installed"
+	if ok && !installer {
 		out = append(out, b)
 	}
 	if n.locked() {
@@ -495,17 +493,18 @@ func rowBadges(n *node, p *plan.Plan, installer bool) []badgeSpec {
 	return out
 }
 
-// counts returns the number of leaves below n, how many are installed, and their size on disk.
-func (n *node) counts() (leaves, installed int, bytes int64) {
+// counts returns the number of leaves below n, how many are installed, and total and installed size.
+func (n *node) counts() (leaves, installed int, totalBytes, installedBytes int64) {
 	for _, k := range n.leaves(nil) {
 		leaves++
 		if k.Rec != nil {
 			installed++
+			installedBytes += k.Rec.InstallSize
 		}
 		if k.Comp != nil {
-			bytes += k.Comp.InstallSize
+			totalBytes += k.Comp.InstallSize
 		} else {
-			bytes += k.Rec.InstallSize
+			totalBytes += k.Rec.InstallSize
 		}
 	}
 	return
@@ -514,7 +513,7 @@ func (n *node) counts() (leaves, installed int, bytes int64) {
 // rowSize is a component's size, or a category's installed/total count
 // (selected/total in the installer, where nothing is installed yet).
 func (u *ui) rowSize(n *node) string {
-	all, inst, bytes := n.counts()
+	all, inst, bytes, _ := n.counts()
 	if !n.IsCat {
 		return size(bytes)
 	}
@@ -574,13 +573,21 @@ func (u *ui) detailsView(gtx C) D {
 			plan.Deprecated: "Installed, but no longer in the component list"}[n.Status]
 		switch c := n.Comp; {
 		case n.IsCat:
-			all, inst, bytes := n.counts()
+			all, inst, totalBytes, installedBytes := n.counts()
 			if u.inst != nil {
 				prop("Components", fmt.Sprintf("%d selected of %d", m.selectedIn(n), all))
 			} else {
 				prop("Components", fmt.Sprintf("%d installed of %d", inst, all))
 			}
-			prop("Size on disk", size(bytes)+" for all")
+			prop("Combined Size", size(totalBytes))
+			if u.inst == nil {
+				after := m.installedSizeAfter(n)
+				installedSize := size(after)
+				if delta := after - installedBytes; delta != 0 {
+					installedSize += " (" + signedSize(delta) + ")"
+				}
+				prop("Installed Size", installedSize)
+			}
 		case c != nil:
 			if p := m.tree(); p != nil && slices.Contains(p.AddedDeps, n.ID) {
 				add(para(th, "Will be installed because "+m.whoNeeds(p, n.ID)+" needs it. To leave it out, uncheck that.", colBlue).Layout)
