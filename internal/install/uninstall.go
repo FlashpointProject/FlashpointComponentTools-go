@@ -14,7 +14,7 @@ import (
 
 // flashpointNames are the top-level entries of a Flashpoint folder that no
 // component record lists: made by the manager, the launcher or the installer.
-var flashpointNames = []string{"Components", "Manager", "Launcher", "Data", "Logs", "Temp", "Curations",
+var flashpointNames = []string{"Components", "Cache", "Manager", "Launcher", "Data", "Logs", "Temp", "Curations",
 	"preferences.json", "extConfig.json", "Flashpoint.lnk"}
 
 // CheckUninstall says why root must not be uninstalled, nil if it can be.
