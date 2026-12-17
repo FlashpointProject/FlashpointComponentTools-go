@@ -26,7 +26,7 @@ COMMANDS:
     source [url]
         Shows or sets the component list URL in fpm.cfg.
     verify [component ...]
-        Checks that every file of the (default: all downloaded) components exists.
+        Verifies that every file of installed components is present.
     recover
         Finishes or undoes an interrupted update. This also happens
         automatically before every download, remove or update.

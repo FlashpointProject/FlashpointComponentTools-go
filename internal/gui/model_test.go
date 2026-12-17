@@ -1,8 +1,10 @@
 package gui
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/engine"
 	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/manifest"
@@ -94,5 +96,52 @@ func TestRunTracksExtractionProgress(t *testing.T) {
 	r.event(engine.Event{Kind: engine.Extracted, ID: "a"})
 	if r.extracting != nil || row.St != rsExtracted || r.fraction() != 1 {
 		t.Errorf("extraction complete: current %v, state %d, fraction %v", r.extracting, row.St, r.fraction())
+	}
+}
+
+func TestOpenLauncherShowsStartingState(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	u := newUI(Options{OpenLauncher: func() error {
+		close(started)
+		<-release
+		return nil
+	}}, nil)
+	defer u.shutdown()
+
+	u.openLauncher()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("launcher start did not begin")
+	}
+	if !u.launching || !u.busy || u.quit {
+		t.Fatalf("while starting: launching=%v busy=%v quit=%v", u.launching, u.busy, u.quit)
+	}
+
+	close(release)
+	select {
+	case done := <-u.inbox:
+		done()
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for launcher completion")
+	}
+	if u.launching || u.busy || !u.quit {
+		t.Errorf("after start: launching=%v busy=%v quit=%v", u.launching, u.busy, u.quit)
+	}
+}
+
+func TestOpenLauncherReportsStartError(t *testing.T) {
+	u := newUI(Options{OpenLauncher: func() error { return errors.New("start failed") }}, nil)
+	defer u.shutdown()
+
+	u.openLauncher()
+	select {
+	case done := <-u.inbox:
+		done()
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for launcher error")
+	}
+	if u.launching || u.busy || u.quit || u.modal == nil || u.modal.title != "Could not start Flashpoint" {
+		t.Errorf("after failed start: launching=%v busy=%v quit=%v modal=%v", u.launching, u.busy, u.quit, u.modal)
 	}
 }

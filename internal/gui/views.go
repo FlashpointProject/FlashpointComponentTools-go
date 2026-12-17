@@ -287,6 +287,9 @@ func (u *ui) footer(gtx C, p *plan.Plan, err error) D {
 	case u.readOnly != "" && p != nil && !p.Empty():
 		sub = "Changes are disabled (see the message at the top)."
 	}
+	if u.launching {
+		txt, sub, col = "Starting Flashpoint…", "", colMuted
+	}
 	canApply := err == nil && p != nil && !p.Empty() && u.readOnly == "" && !u.busy
 	if u.apply.Clicked(gtx) && canApply {
 		u.confirm(p, map[View]string{ViewComponents: "Apply these changes?", ViewUpdates: "Install these updates?"}[u.view], label, false)
@@ -294,7 +297,11 @@ func (u *ui) footer(gtx C, p *plan.Plan, err error) D {
 	if u.launcher.Clicked(gtx) {
 		u.openLauncher()
 	}
-	buttons := []layout.FlexChild{btn(u.th, &u.launcher, "Open Launcher", false, !u.busy)}
+	launcherLabel := "Open Launcher"
+	if u.launching {
+		launcherLabel = "Starting…"
+	}
+	buttons := []layout.FlexChild{btn(u.th, &u.launcher, launcherLabel, false, !u.busy)}
 	if label != "" {
 		buttons = append(buttons, gap(8), btn(u.th, &u.apply, label, true, canApply))
 	}
@@ -847,8 +854,13 @@ func (u *ui) runView(gtx C) D {
 		})
 	} else {
 		title, detail, failed := r.outcome(u.inst != nil)
-		add(bold(lbl(th, 19, title, colInk)).Layout)
-		add(layout.Spacer{Height: 8}.Layout)
+		if u.launching {
+			add(bold(lbl(th, 19, "Starting Flashpoint…", colMuted)).Layout)
+			add(layout.Spacer{Height: 8}.Layout)
+		} else {
+			add(bold(lbl(th, 19, title, colInk)).Layout)
+			add(layout.Spacer{Height: 8}.Layout)
+		}
 		if c := r.counts(); c != "" {
 			add(para(th, c+".", colInk).Layout)
 		}
@@ -884,9 +896,13 @@ func (u *ui) runButtons(r *run) []layout.FlexChild {
 		return append(kids, btn(u.th, &u.quitBtn, "Quit", false, true), gap(8), btn(u.th, &u.done, "Back", true, !u.busy))
 	}
 	restart := r.managerUpdated()
-	kids = append(kids, btn(u.th, &u.launcher, "Open Launcher", false, true), gap(8), btn(u.th, &u.done, "Back to components", !restart, !u.busy))
+	launcherLabel := "Open Launcher"
+	if u.launching {
+		launcherLabel = "Starting…"
+	}
+	kids = append(kids, btn(u.th, &u.launcher, launcherLabel, false, !u.busy), gap(8), btn(u.th, &u.done, "Back to components", !restart, !u.busy))
 	if restart {
-		kids = append(kids, gap(8), btn(u.th, &u.restart, "Restart manager", true, true))
+		kids = append(kids, gap(8), btn(u.th, &u.restart, "Restart manager", true, !u.busy))
 	}
 	return kids
 }

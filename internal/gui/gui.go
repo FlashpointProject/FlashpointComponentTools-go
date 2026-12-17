@@ -150,6 +150,7 @@ type ui struct {
 	uninstallErr          error    // scrUninstalled: what could not be deleted
 
 	closeAfterRun, quit bool
+	launching           bool
 	exitCode            int
 
 	search                          widget.Editor
@@ -491,11 +492,21 @@ func (u *ui) startDownload() {
 }
 
 func (u *ui) openLauncher() {
-	if err := u.opts.OpenLauncher(); err != nil {
-		u.alert("Could not start Flashpoint", err)
+	if u.launching || u.busy {
 		return
 	}
-	u.quit = true
+	u.launching = true
+	u.goWork(func(context.Context) func() {
+		err := u.opts.OpenLauncher()
+		return func() {
+			u.launching = false
+			if err != nil {
+				u.alert("Could not start Flashpoint", err)
+				return
+			}
+			u.quit = true
+		}
+	})
 }
 
 func (u *ui) restartManager() {

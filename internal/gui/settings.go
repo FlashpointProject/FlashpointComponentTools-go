@@ -225,7 +225,7 @@ func (u *ui) settingsView(gtx C) D {
 	heading("Flashpoint folder")
 	add(u.folderRow(&s.folder, &s.browse, `C:\Flashpoint`))
 
-	heading("Component source")
+	heading("Release channel")
 	add(func(gtx C) D {
 		radio := func(key, label string) layout.FlexChild {
 			return layout.Rigid(func(gtx C) D {
@@ -248,7 +248,7 @@ func (u *ui) settingsView(gtx C) D {
 	add(row(btn(th, &s.save, "Save settings", true, u.settingsChanged() && problem == "" && !u.busy), gap(12), layout.Flexed(1, para(th, msg, colAccent).Layout)))
 
 	heading("Check files")
-	add(para(th, "Checks that every file of your installed components is still there.", colMuted).Layout)
+	add(para(th, "Verifies that every file of installed components is present.", colMuted).Layout)
 	space(8)
 	label := "Check files"
 	switch {
@@ -272,7 +272,7 @@ func (u *ui) settingsView(gtx C) D {
 	}
 
 	heading("Uninstall")
-	add(para(th, "Deletes Flashpoint, with its games, save data, playlists and favorites.", colMuted).Layout)
+	add(para(th, "Uninstalls Flashpoint including settings, games, playlists, and some save data from HTML5 games.", colMuted).Layout)
 	space(8)
 	add(row(btn(th, &s.uninstall, "Uninstall Flashpoint…", false, !u.busy)))
 
