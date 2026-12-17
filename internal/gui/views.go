@@ -900,7 +900,7 @@ func (u *ui) runButtons(r *run) []layout.FlexChild {
 	if u.launching {
 		launcherLabel = "Starting…"
 	}
-	kids = append(kids, btn(u.th, &u.launcher, launcherLabel, false, !u.busy), gap(8), btn(u.th, &u.done, "Back to components", !restart, !u.busy))
+	kids = append(kids, btn(u.th, &u.done, "Back to components", false, !u.busy), gap(8), btn(u.th, &u.launcher, launcherLabel, !restart, !u.busy))
 	if restart {
 		kids = append(kids, gap(8), btn(u.th, &u.restart, "Restart manager", true, !u.busy))
 	}
