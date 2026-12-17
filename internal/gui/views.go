@@ -822,6 +822,7 @@ func (u *ui) runView(gtx C) D {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	th := u.th
+	rows := r.orderedRows()
 
 	var kids []layout.FlexChild
 	add := func(w layout.Widget) { kids = append(kids, layout.Rigid(w)) }
@@ -864,7 +865,7 @@ func (u *ui) runView(gtx C) D {
 	add(layout.Spacer{Height: 14}.Layout)
 	add(hline)
 	kids = append(kids, layout.Flexed(1, func(gtx C) D {
-		return material.List(th, &r.list).Layout(gtx, len(r.rows), func(gtx C, i int) D { return u.runRow(gtx, r, r.rows[i]) })
+		return material.List(th, &r.list).Layout(gtx, len(rows), func(gtx C, i int) D { return u.runRow(gtx, r, rows[i]) })
 	}))
 	add(hline)
 	add(layout.Spacer{Height: 12}.Layout)
@@ -900,9 +901,9 @@ func (r *run) status() string {
 	}
 	var done, total int64
 	var speed float64
-	for i, row := range r.rows {
+	for _, row := range r.rows {
 		if row == r.extracting {
-			return fmt.Sprintf("Extracting %s (%d of %d)…", row.Title, i+1, len(r.rows))
+			return fmt.Sprintf("Extracting %s…", row.Title)
 		}
 		done, total = done+min(row.Done, row.Size), total+row.Size
 		if row.St == rsDownloading {
@@ -925,20 +926,24 @@ func (r *run) fraction() float32 {
 		return 1
 	}
 	var done, total int64
-	extracted, archives := 0, 0
+	extracting := false
 	for _, row := range r.rows {
 		done, total = done+min(row.Done, row.Size), total+row.Size
-		if row.Size > 0 {
-			archives++
-			if row.St == rsExtracting {
-				extracted++
-			}
+		if row.St == rsExtracting || row.St == rsExtracted {
+			extracting = true
 		}
 	}
-	switch {
-	case extracted > 0:
-		return float32(extracted) / float32(archives)
-	case total > 0:
+	if extracting {
+		var extractDone, extractTotal int64
+		for _, row := range r.rows {
+			extractDone += row.ExtractDone
+			extractTotal += row.ExtractTotal
+		}
+		if extractTotal > 0 {
+			return float32(extractDone) / float32(extractTotal)
+		}
+	}
+	if total > 0 {
 		return float32(done) / float32(total)
 	}
 	return 0
@@ -965,10 +970,12 @@ func (r *run) rowText(row *runRow) (string, color.NRGBA) {
 		return fmt.Sprintf("Connection problem, retrying in %d s (attempt %d)", max(secs, 0), row.Attempt+1), colAmber
 	case row == r.extracting:
 		return "Extracting…", colInk
-	case row.St == rsExtracting:
-		return "Ready", colMuted
-	case row.St == rsDownloading && row.Total > 0 && row.Done >= row.Total:
+	case row.St == rsDownloading && max(row.Total, row.Size) > 0 && row.Done >= max(row.Total, row.Size):
+		return "Validating…", colInk
+	case row.St == rsDownloaded:
 		return "Downloaded and verified", colMuted
+	case row.St == rsExtracting || row.St == rsExtracted:
+		return "Ready", colMuted
 	case row.St == rsDownloading:
 		txt := fmt.Sprintf("Downloading %s of %s", size(row.Done), size(max(row.Total, row.Size)))
 		if row.speed > 0 {
@@ -991,6 +998,11 @@ func (u *ui) runRow(gtx C, r *run, row *runRow) D {
 			gap(12),
 			layout.Flexed(0.55, func(gtx C) D {
 				return vcol(gtx, layout.Rigid(lbl(th, 13, txt, col).Layout), layout.Rigid(func(gtx C) D {
+					if row == r.extracting && row.ExtractTotal > 0 && !r.committing && !r.finished {
+						pb := material.ProgressBar(th, float32(row.ExtractDone)/float32(row.ExtractTotal))
+						pb.Color, pb.Height, pb.TrackColor = colAccent, 4, colLine
+						return layout.Inset{Top: 4}.Layout(gtx, pb.Layout)
+					}
 					if row.St != rsDownloading || row.Size == 0 || row.Done >= row.Size || r.committing || r.finished {
 						return D{}
 					}

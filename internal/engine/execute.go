@@ -39,6 +39,9 @@ const (
 	DownloadRetrying                  // ID, Attempt, Wait, Err
 	Extracting                        // ID
 	Committing                        // moving files into place; no longer cancellable
+	DownloadVerified                  // ID
+	ExtractProgress                   // ID, Done, Total
+	Extracted                         // ID
 )
 
 // Event is a progress report from Execute.
@@ -212,13 +215,17 @@ func (e *Engine) download(ctx context.Context, cs []*manifest.Component, hk Hook
 			return "", err
 		}
 		hk.Progress(Event{Kind: DownloadStarted, ID: c.ID})
-		return client.FetchArchive(ctx, it, e.archiveCache(),
+		path, err := client.FetchArchive(ctx, it, e.archiveCache(),
 			func(p fetch.Progress) {
 				hk.Progress(Event{Kind: DownloadProgress, ID: c.ID, Done: p.Done, Total: p.Total})
 			},
 			func(r fetch.RetryInfo) {
 				hk.Progress(Event{Kind: DownloadRetrying, ID: c.ID, Attempt: r.Attempt, Wait: r.Wait, Err: r.Err})
 			})
+		if err == nil {
+			hk.Progress(Event{Kind: DownloadVerified, ID: c.ID})
+		}
+		return path, err
 	}
 
 	var archives []*manifest.Component
@@ -341,7 +348,15 @@ func (e *Engine) apply(ctx context.Context, p *plan.Plan, changing []*manifest.C
 // preserved user files that already exist.
 func (e *Engine) stage(ctx context.Context, tx *txn.Tx, c *manifest.Component, zipPath string, hk Hooks) ([]string, error) {
 	hk.Progress(Event{Kind: Extracting, ID: c.ID})
-	files, err := tx.StageArchive(ctx, zipPath, c.Path, txn.LimitsForInstallSize(c.InstallSize), nil)
+	lastProgress := time.Time{}
+	files, err := tx.StageArchive(ctx, zipPath, c.Path, txn.LimitsForInstallSize(c.InstallSize), func(done, total int64) {
+		now := time.Now()
+		if done < total && !lastProgress.IsZero() && now.Sub(lastProgress) < 200*time.Millisecond {
+			return
+		}
+		lastProgress = now
+		hk.Progress(Event{Kind: ExtractProgress, ID: c.ID, Done: done, Total: total})
+	})
 	if err != nil {
 		if errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrFormat) {
 			os.Remove(zipPath) // corrupt although its hash matched: download it again next time
@@ -359,6 +374,7 @@ func (e *Engine) stage(ctx context.Context, tx *txn.Tx, c *manifest.Component, z
 			}
 		}
 	}
+	hk.Progress(Event{Kind: Extracted, ID: c.ID})
 	return files, nil
 }
 

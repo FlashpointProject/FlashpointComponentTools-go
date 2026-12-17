@@ -24,9 +24,11 @@ type rowState int
 // changed) follows from the run and is decided when drawing.
 const (
 	rsWaiting     rowState = iota
-	rsDownloading          // also once complete (Done == Total)
+	rsDownloading          // until download verification finishes
 	rsRetrying
 	rsExtracting // extraction started; run.extracting is the current one
+	rsDownloaded
+	rsExtracted
 	rsFailed
 	rsSkipped
 )
@@ -37,6 +39,8 @@ type runRow struct {
 	Size            int64  // download size, 0 when nothing is downloaded
 	St              rowState
 	Done, Total     int64
+	ExtractDone     int64
+	ExtractTotal    int64
 	Attempt         int
 	RetryAt         time.Time
 
@@ -72,7 +76,7 @@ func newRun(m *model, p *plan.Plan, repair bool) *run {
 	add := func(id, verb string, c *manifest.Component) {
 		row := &runRow{ID: id, Title: m.title(id), Verb: verb}
 		if c != nil && c.HasArchive() {
-			row.Size = c.DownloadSize
+			row.Size, row.ExtractTotal = c.DownloadSize, c.InstallSize
 		}
 		r.rows = append(r.rows, row)
 		r.byID[id] = row
@@ -114,11 +118,60 @@ func (r *run) event(ev engine.Event) {
 		if ev.Total > 0 && ev.Done >= ev.Total {
 			row.speed = 0
 		}
+	case engine.DownloadVerified:
+		row.St = rsDownloaded
 	case engine.DownloadRetrying:
 		row.St, row.Attempt, row.RetryAt, row.speed = rsRetrying, ev.Attempt, now.Add(ev.Wait), 0
 	case engine.Extracting:
 		row.St, r.extracting = rsExtracting, row
+	case engine.ExtractProgress:
+		row.ExtractDone, row.ExtractTotal = ev.Done, ev.Total
+	case engine.Extracted:
+		row.St = rsExtracted
+		row.ExtractDone = row.ExtractTotal
+		if r.extracting == row {
+			r.extracting = nil
+		}
 	}
+}
+
+func (r *run) orderedRows() []*runRow {
+	rows := slices.Clone(r.rows)
+	if r.finished {
+		return rows
+	}
+	priority := func(row *runRow) int {
+		if row == r.extracting {
+			return 0
+		}
+		if row.Verb == "Remove" {
+			return 8
+		}
+		switch row.St {
+		case rsDownloading:
+			if row.Done < max(row.Total, row.Size) {
+				return 1
+			}
+			return 3
+		case rsRetrying:
+			return 2
+		case rsFailed:
+			return 4
+		case rsWaiting:
+			return 5
+		case rsDownloaded:
+			return 6
+		case rsExtracting, rsExtracted:
+			return 7
+		case rsSkipped:
+			return 9
+		}
+		return 5
+	}
+	slices.SortStableFunc(rows, func(a, b *runRow) int {
+		return priority(a) - priority(b)
+	})
+	return rows
 }
 
 func (r *run) setState(id string, st rowState) {

@@ -1,8 +1,10 @@
 package gui
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/engine"
 	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/manifest"
 	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/plan"
 	"github.com/FlashpointProject/FlashpointComponentTools-go/internal/state"
@@ -53,5 +55,44 @@ func TestInstalledSizeAfterComponentChanges(t *testing.T) {
 	m := &model{}
 	if got := m.installedSizeAfter(n); got != 300 {
 		t.Errorf("installed size after changes = %d, want 300", got)
+	}
+}
+
+func TestRunRowsPrioritizeActiveWork(t *testing.T) {
+	extracting := &runRow{ID: "extracting", St: rsExtracting}
+	r := &run{
+		rows: []*runRow{
+			{ID: "remove", Verb: "Remove", St: rsWaiting},
+			{ID: "extracted", St: rsExtracted},
+			{ID: "verified", St: rsDownloaded},
+			{ID: "waiting", St: rsWaiting},
+			{ID: "validating", St: rsDownloading, Done: 100, Total: 100, Size: 100},
+			{ID: "retrying", St: rsRetrying},
+			{ID: "downloading", St: rsDownloading, Done: 50, Total: 100, Size: 100},
+			extracting,
+		},
+		extracting: extracting,
+	}
+	var got []string
+	for _, row := range r.orderedRows() {
+		got = append(got, row.ID)
+	}
+	want := []string{"extracting", "downloading", "retrying", "validating", "waiting", "verified", "extracted", "remove"}
+	if !slices.Equal(got, want) {
+		t.Errorf("row order = %v, want %v", got, want)
+	}
+}
+
+func TestRunTracksExtractionProgress(t *testing.T) {
+	row := &runRow{ID: "a", Size: 100, ExtractTotal: 100}
+	r := &run{rows: []*runRow{row}, byID: map[string]*runRow{"a": row}}
+	r.event(engine.Event{Kind: engine.Extracting, ID: "a"})
+	r.event(engine.Event{Kind: engine.ExtractProgress, ID: "a", Done: 40, Total: 100})
+	if r.extracting != row || row.ExtractDone != 40 || row.ExtractTotal != 100 || r.fraction() != 0.4 {
+		t.Errorf("extraction progress: current %v, %d/%d, fraction %v", r.extracting, row.ExtractDone, row.ExtractTotal, r.fraction())
+	}
+	r.event(engine.Event{Kind: engine.Extracted, ID: "a"})
+	if r.extracting != nil || row.St != rsExtracted || r.fraction() != 1 {
+		t.Errorf("extraction complete: current %v, state %d, fraction %v", r.extracting, row.St, r.fraction())
 	}
 }

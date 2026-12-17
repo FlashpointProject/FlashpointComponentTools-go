@@ -319,7 +319,8 @@ func TestInstallUpdateRemove(t *testing.T) {
 	s.publish(comps)
 	root, mgr := newRoot(t, s.source())
 	opts := testOptions(mgr)
-	h := &hooks{}
+	var events []Event
+	h := &hooks{onEvent: func(ev Event) { events = append(events, ev) }}
 
 	res, err := run(t, opts, plan.Request{
 		Install:  []string{"core", "theme-blue", "supportpack", "playlist-favorites"},
@@ -330,6 +331,11 @@ func TestInstallUpdateRemove(t *testing.T) {
 	}
 	if len(res.Installed) != 8 || len(res.Skipped) != 0 {
 		t.Fatalf("result = %+v", res)
+	}
+	for _, kind := range []EventKind{DownloadVerified, ExtractProgress, Extracted} {
+		if !slices.ContainsFunc(events, func(ev Event) bool { return ev.Kind == kind }) {
+			t.Errorf("progress events do not include %v", kind)
+		}
 	}
 	got := tree(t, root)
 	for _, f := range []string{"Data/services.json", "version.txt", "Launcher/Flashpoint.exe",
