@@ -65,17 +65,16 @@ func (u *ui) body(gtx C) D {
 }
 
 func (u *ui) header(gtx C) D {
-	name := "Manager"
+	name := "Flashpoint Manager"
 	if u.inst != nil {
-		name = "Installer"
+		name = "Flashpoint Installer"
 	}
 	return layout.Inset{Left: 16, Right: 16, Top: 8, Bottom: 8}.Layout(gtx, func(gtx C) D {
 		return hrow(gtx,
 			layout.Rigid(func(gtx C) D {
-				gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(104), gtx.Dp(34)))
+				gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(34), gtx.Dp(34)))
 				return widget.Image{Src: u.logo, Fit: widget.Contain}.Layout(gtx)
 			}),
-			// The logo says "Flashpoint", so this reads "Flashpoint Manager".
 			gap(12), layout.Rigid(lbl(u.th, 17, name, colMuted).Layout),
 			gap(8), layout.Rigid(lbl(u.th, 13, u.opts.Version, colMuted).Layout))
 	})
