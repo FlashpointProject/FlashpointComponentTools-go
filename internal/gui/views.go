@@ -352,9 +352,16 @@ func (u *ui) componentEvents(gtx C) []*node {
 		if n.expand.Clicked(gtx) {
 			n.Open, changed = !n.Open, true
 		}
-		if n.sel.Clicked(gtx) {
+		for {
+			c, ok := n.sel.Update(gtx)
+			if !ok {
+				break
+			}
 			m.selected = n
 			gtx.Execute(key.FocusCmd{})
+			if n.IsCat && c.NumClicks == 2 { // double click
+				n.Open, changed = !n.Open, true
+			}
 		}
 	}
 	for {
