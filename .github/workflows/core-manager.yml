@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
 
 jobs:
   build:
@@ -32,8 +34,13 @@ jobs:
           CGO_ENABLED: 0
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w" -o dist/fpm.exe ./cmd/fpm
-          go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/FlashpointManager.exe ./cmd/manager
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o dist/fpm.exe ./cmd/fpm
+          go build -trimpath -ldflags "-s -w -X main.version=$version -H=windowsgui" -o dist/FlashpointManager.exe ./cmd/manager
 
       - name: Pack
         run: |
