@@ -403,7 +403,7 @@ func (u *ui) componentsView(gtx C, rows []*node, p *plan.Plan) D {
 }
 
 func (u *ui) treeRow(gtx C, n *node, p *plan.Plan) D {
-	row := func(gtx C) D {
+	content := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(6 + 18*n.Depth), Right: 12, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
 			return hrow(gtx,
 				layout.Rigid(func(gtx C) D {
@@ -427,12 +427,21 @@ func (u *ui) treeRow(gtx C, n *node, p *plan.Plan) D {
 					return checkbox(gtx, &n.check, u.m.state(n, u.query()), canToggle(n, u.query()) && u.readOnly == "")
 				}),
 				gap(6),
-				layout.Flexed(1, func(gtx C) D {
-					return n.sel.Layout(gtx, func(gtx C) D {
-						return focused(gtx, &n.sel, func(gtx C) D { return u.rowLabel(gtx, n, p) })
-					})
-				}))
+				layout.Flexed(1, func(gtx C) D { return u.rowLabel(gtx, n, p) }))
 		})
+	}
+	// The selection clickable sits under the content and covers the whole row,
+	// including its padding and indentation. The expander and checkbox are
+	// siblings on top rather than inside it, so their clicks do not also count
+	// as a click on the row.
+	row := func(gtx C) D {
+		return layout.Stack{}.Layout(gtx,
+			layout.Expanded(func(gtx C) D {
+				return n.sel.Layout(gtx, func(gtx C) D {
+					return focused(gtx, &n.sel, func(gtx C) D { return D{Size: gtx.Constraints.Min} })
+				})
+			}),
+			layout.Stacked(content))
 	}
 	if u.m.selected == n {
 		return bg(gtx, colSel, row)
@@ -440,7 +449,7 @@ func (u *ui) treeRow(gtx C, n *node, p *plan.Plan) D {
 	return row(gtx)
 }
 
-// rowLabel is the clickable part of a tree row: title, badges, size.
+// rowLabel is the label part of a tree row: title, badges, size.
 func (u *ui) rowLabel(gtx C, n *node, p *plan.Plan) D {
 	th := u.th
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
