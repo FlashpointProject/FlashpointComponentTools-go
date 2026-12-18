@@ -915,12 +915,12 @@ func (r *run) status() string {
 	case r.committing:
 		return "Moving files into place. This can't be cancelled; it keeps your Flashpoint folder consistent."
 	}
+	if done, total, ok := r.extraction(); ok {
+		return fmt.Sprintf("Extracting %s of %s", size(done), size(total))
+	}
 	var done, total int64
 	var speed float64
 	for _, row := range r.rows {
-		if row == r.extracting {
-			return fmt.Sprintf("Extracting %s…", row.Title)
-		}
 		done, total = done+min(row.Done, row.Size), total+row.Size
 		if row.St == rsDownloading {
 			speed += row.speed
@@ -936,28 +936,31 @@ func (r *run) status() string {
 	return s
 }
 
+// extraction is the bytes extracted and to extract over all components.
+// ok is false until the first component starts extracting (and when there
+// is nothing to extract): the run is still downloading. r.mu is held.
+func (r *run) extraction() (done, total int64, ok bool) {
+	started := false
+	for _, row := range r.rows {
+		done, total = done+min(row.ExtractDone, row.ExtractTotal), total+row.ExtractTotal
+		if row.St == rsExtracting || row.St == rsExtracted {
+			started = true
+		}
+	}
+	return done, total, started && total > 0
+}
+
 // fraction is the download progress, then the extraction progress.
 func (r *run) fraction() float32 {
 	if r.committing {
 		return 1
 	}
+	if done, total, ok := r.extraction(); ok {
+		return float32(done) / float32(total)
+	}
 	var done, total int64
-	extracting := false
 	for _, row := range r.rows {
 		done, total = done+min(row.Done, row.Size), total+row.Size
-		if row.St == rsExtracting || row.St == rsExtracted {
-			extracting = true
-		}
-	}
-	if extracting {
-		var extractDone, extractTotal int64
-		for _, row := range r.rows {
-			extractDone += row.ExtractDone
-			extractTotal += row.ExtractTotal
-		}
-		if extractTotal > 0 {
-			return float32(extractDone) / float32(extractTotal)
-		}
 	}
 	if total > 0 {
 		return float32(done) / float32(total)
@@ -984,6 +987,8 @@ func (r *run) rowText(row *runRow) (string, color.NRGBA) {
 	case row.St == rsRetrying:
 		secs := int(time.Until(row.RetryAt).Round(time.Second).Seconds())
 		return fmt.Sprintf("Connection problem, retrying in %d s (attempt %d)", max(secs, 0), row.Attempt+1), colAmber
+	case row == r.extracting && row.ExtractTotal > 0:
+		return fmt.Sprintf("Extracting %s of %s", size(min(row.ExtractDone, row.ExtractTotal)), size(row.ExtractTotal)), colInk
 	case row == r.extracting:
 		return "Extracting…", colInk
 	case row.St == rsDownloading && max(row.Total, row.Size) > 0 && row.Done >= max(row.Total, row.Size):

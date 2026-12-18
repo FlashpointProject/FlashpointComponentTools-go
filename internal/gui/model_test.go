@@ -3,6 +3,7 @@ package gui
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,6 +97,42 @@ func TestRunTracksExtractionProgress(t *testing.T) {
 	r.event(engine.Event{Kind: engine.Extracted, ID: "a"})
 	if r.extracting != nil || row.St != rsExtracted || r.fraction() != 1 {
 		t.Errorf("extraction complete: current %v, state %d, fraction %v", r.extracting, row.St, r.fraction())
+	}
+}
+
+func TestRowTextShowsExtractionProgress(t *testing.T) {
+	row := &runRow{ID: "a", Size: 100, ExtractTotal: 4 << 20}
+	r := &run{rows: []*runRow{row}, byID: map[string]*runRow{"a": row}}
+	r.event(engine.Event{Kind: engine.Extracting, ID: "a"})
+	r.event(engine.Event{Kind: engine.ExtractProgress, ID: "a", Done: 1 << 20, Total: 4 << 20})
+	want := "Extracting " + size(1<<20) + " of " + size(4<<20)
+	if got, _ := r.rowText(row); got != want {
+		t.Errorf("row text = %q, want %q", got, want)
+	}
+	row.ExtractTotal = 0
+	if got, _ := r.rowText(row); got != "Extracting…" {
+		t.Errorf("row text without a total = %q, want %q", got, "Extracting…")
+	}
+}
+
+func TestRunStatusTotalsExtraction(t *testing.T) {
+	a := &runRow{ID: "a", Size: 100, ExtractTotal: 3 << 20}
+	b := &runRow{ID: "b", Size: 100, ExtractTotal: 1 << 20}
+	r := &run{rows: []*runRow{a, b}, byID: map[string]*runRow{"a": a, "b": b}}
+	if got := r.status(); got != "Preparing…" && !strings.HasPrefix(got, "Downloaded") {
+		t.Errorf("before extraction, status = %q", got)
+	}
+	r.event(engine.Event{Kind: engine.Extracting, ID: "a"})
+	r.event(engine.Event{Kind: engine.ExtractProgress, ID: "a", Done: 1 << 20, Total: 3 << 20})
+	want := "Extracting " + size(1<<20) + " of " + size(4<<20)
+	if got := r.status(); got != want || r.fraction() != 0.25 {
+		t.Errorf("status = %q (want %q), fraction = %v (want 0.25)", got, want, r.fraction())
+	}
+	// Between two components nothing is extracting, but the total stays.
+	r.event(engine.Event{Kind: engine.Extracted, ID: "a"})
+	want = "Extracting " + size(3<<20) + " of " + size(4<<20)
+	if got := r.status(); got != want || r.fraction() != 0.75 {
+		t.Errorf("between components: status = %q (want %q), fraction = %v (want 0.75)", got, want, r.fraction())
 	}
 }
 
