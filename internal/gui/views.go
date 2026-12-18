@@ -404,7 +404,7 @@ func (u *ui) componentsView(gtx C, rows []*node, p *plan.Plan) D {
 
 func (u *ui) treeRow(gtx C, n *node, p *plan.Plan) D {
 	row := func(gtx C) D {
-		return layout.Inset{Left: unit.Dp(6 + 18*n.Depth), Right: 12}.Layout(gtx, func(gtx C) D {
+		return layout.Inset{Left: unit.Dp(6 + 18*n.Depth), Right: 12, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
 			return hrow(gtx,
 				layout.Rigid(func(gtx C) D {
 					sz := image.Pt(gtx.Dp(22), gtx.Dp(22))
@@ -429,9 +429,7 @@ func (u *ui) treeRow(gtx C, n *node, p *plan.Plan) D {
 				gap(6),
 				layout.Flexed(1, func(gtx C) D {
 					return n.sel.Layout(gtx, func(gtx C) D {
-						return layout.Center.Layout(gtx, func(gtx C) D {
-							return focused(gtx, &n.sel, func(gtx C) D { return u.rowLabel(gtx, n, p) })
-						})
+						return focused(gtx, &n.sel, func(gtx C) D { return u.rowLabel(gtx, n, p) })
 					})
 				}))
 		})
